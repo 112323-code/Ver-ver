@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#10182b">
+<title>🧠 記憶翻牌</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: #10182b;
+  font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif;
+  color: white;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+#game {
+  position: relative;
+  width: min(100%, 560px);
+  background: #17243a;
+  border: 3px solid #344968;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 15px 50px #0008;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: linear-gradient(90deg, #10233c, #1e4260);
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 900;
+  color: #65f3d1;
+}
+
+.stat {
+  font-weight: bold;
+  color: #c8d8ef;
+}
+
+.stat b {
+  color: #ffe45e;
+  font-size: 24px;
+}
+
+#board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 18px;
+}
+
+.card {
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3b5bdb, #5f3dc4);
+  border: 3px solid #91a7ff;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform .2s, background .2s;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+}
+
+.card .face {
+  visibility: hidden;
+}
+
+.card.flipped {
+  background: #f8f9fa;
+  border-color: #ffe45e;
+}
+
+.card.flipped .face {
+  visibility: visible;
+}
+
+.card.matched {
+  background: #d3f9d8;
+  border-color: #51cf66;
+  cursor: default;
+}
+
+.card.matched .face {
+  visibility: visible;
+}
+
+.card.shake {
+  animation: shake .4s;
+}
+
+@keyframes shake {
+  25% { translate: -6px 0; }
+  75% { translate: 6px 0; }
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background: #0b1222e6;
+  padding: 16px;
+}
+
+.overlay h1 {
+  margin: 0;
+  font-size: 44px;
+}
+
+.overlay p {
+  margin: 0;
+  font-size: 20px;
+  color: #c8d8ef;
+}
+
+#startScreen h1 { color: #74c0fc; }
+#winScreen h1 { color: #ffa94d; }
+#loseScreen h1 { color: #ff6b6b; }
+
+.overlay button {
+  margin-top: 12px;
+  padding: 12px 34px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #10182b;
+  background: linear-gradient(#fff36b, #ffc940);
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 5px 0 #c08a00;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Mobile and iPad */
+@media (max-width: 480px) {
+  body {
+    padding: 8px;
+  }
+
+  #board {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .card {
+    font-size: clamp(28px, 8vw, 42px);
+  }
+
+  .brand {
+    font-size: 18px;
+  }
+
+  .topbar {
+    padding: 10px;
+  }
+
+  .overlay h1 {
+    font-size: 32px;
+  }
+
+  .overlay p {
+    font-size: 16px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div id="game">
+
+  <div class="topbar">
+    <span class="brand">🧠 記憶翻牌</span>
+    <span id="timerStat" class="stat hidden">
+      ⏱ <b id="timer">60</b>
+    </span>
+    <span class="stat">
+      步數 <b id="moves">0</b> /
+      <b id="maxMoves">20</b>
+    </span>
+  </div>
+
+  <div id="board"></div>
+
+  <div id="startScreen" class="overlay">
+    <h1>🧠 記憶翻牌</h1>
+    <p>找出 6 對一樣的牌！</p>
+    <p>一次翻兩張，20 步內全部配對就贏</p>
+    <button id="startBtn">▶ 開始</button>
+  </div>
+
+  <div id="winScreen" class="overlay hidden">
+    <h1>🏆 你贏了！</h1>
+    <p id="winText">全部配對成功！</p>
+    <button class="againBtn">↻ 再玩一次</button>
+  </div>
+
+  <div id="loseScreen" class="overlay hidden">
+    <h1>💥 步數用完了</h1>
+    <p>再試一次吧！</p>
+    <button class="againBtn">↻ 再玩一次</button>
+  </div>
+
+</div>
+
+<script>
+const board = document.getElementById("board");
+const startScreen = document.getElementById("startScreen");
+const startBtn = document.getElementById("startBtn");
+const winScreen = document.getElementById("winScreen");
+const loseScreen = document.getElementById("loseScreen");
+const winText = document.getElementById("winText");
+const movesDisplay = document.getElementById("moves");
+
+const emojis = ["🐱", "🐶", "🐸", "🦊", "🐼", "🐵"];
+
+const maxMoves = 20;
+
+let flippedCards = [];
+let matchedPairs = 0;
+let score = 0;
+let moves = 0;
+let playing = false;
+let lockBoard = false;
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+function buildBoard() {
+  board.innerHTML = "";
+
+  const cards = shuffle([...emojis, ...emojis]);
+
+  cards.forEach(function (emoji) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.dataset.emoji = emoji;
+    card.innerHTML = '<span class="face">' + emoji + "</span>";
+    board.appendChild(card);
+  });
+}
+
+function updateScore() {
+  const scoreDisplay = document.getElementById("score");
+  if (scoreDisplay) {
+    scoreDisplay.textContent = score;
+  }
+}
+
+function updateMoves() {
+  movesDisplay.textContent = moves;
+}
+
+function startGame() {
+  flippedCards = [];
+  matchedPairs = 0;
+  score = 0;
+  moves = 0;
+  playing = true;
+  lockBoard = false;
+
+  updateScore();
+  updateMoves();
+  buildBoard();
+
+  startScreen.classList.add("hidden");
+  winScreen.classList.add("hidden");
+  loseScreen.classList.add("hidden");
+}
+
+function winGame() {
+  playing = false;
+  lockBoard = true;
+
+  winText.textContent =
+    "全部配對成功！你用了 " + moves +
+    " 步，獲得 " + score + " 分！";
+
+  winScreen.classList.remove("hidden");
+}
+
+function loseGame() {
+  playing = false;
+  lockBoard = true;
+  loseScreen.classList.remove("hidden");
+}
+
+function checkMatch() {
+  const card1 = flippedCards[0];
+  const card2 = flippedCards[1];
+
+  moves++;
+  updateMoves();
+
+  if (card1.dataset.emoji === card2.dataset.emoji) {
+
+    card1.classList.add("matched");
+    card2.classList.add("matched");
+
+    card1.classList.add("green");
+    card2.classList.add("green");
+
+    matchedPairs++;
+    score++;
+
+    updateScore();
+
+    flippedCards = [];
+
+    if (matchedPairs === emojis.length) {
+      winGame();
+      return;
+    }
+
+    if (moves >= maxMoves) {
+      loseGame();
+      return;
+    }
+
+    lockBoard = false;
+
+  } else {
+
+    lockBoard = true;
+
+    card1.classList.add("shake");
+    card2.classList.add("shake");
+
+    setTimeout(function () {
+      card1.classList.remove("flipped", "shake");
+      card2.classList.remove("flipped", "shake");
+
+      flippedCards = [];
+
+      if (moves >= maxMoves) {
+        loseGame();
+      } else {
+        lockBoard = false;
+      }
+    }, 1000);
+  }
+}
+
+board.addEventListener("click", function (event) {
+  if (!playing || lockBoard) return;
+
+  const card = event.target.closest(".card");
+
+  if (!card) return;
+
+  if (
+    card.classList.contains("flipped") ||
+    card.classList.contains("matched")
+  ) {
+    return;
+  }
+
+  card.classList.add("flipped");
+  flippedCards.push(card);
+
+  if (flippedCards.length === 2) {
+    lockBoard = true;
+    checkMatch();
+  }
+});
+
+startBtn.addEventListener("click", startGame);
+
+document.querySelectorAll(".againBtn").forEach(function (button) {
+  button.addEventListener("click", startGame);
+});
+
+buildBoard();
+updateScore();
+updateMoves();
+</script>
+
+</body>
+</html>
